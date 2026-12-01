@@ -20,6 +20,8 @@ namespace checklistWs.Services.Tenant
             TenantDatabaseDescriptor descriptor,
             Guid idEmpresa,
             CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarMarcasAnalisisAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarCategoriasAnalisisAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default);
         Task<CurvasAnalisisResponse> AnalizarAsync(
             TenantDatabaseDescriptor descriptor,
             Guid idEmpresa,
@@ -171,6 +173,26 @@ ORDER BY Nombre", ("@IdEmpresa", idEmpresa));
             return result;
         }
 
+        public Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarMarcasAnalisisAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default)
+            => ListarCatalogoFiltroAsync(descriptor, idEmpresa, "ProductosServiciosMarcas", cancellationToken);
+
+        public Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarCategoriasAnalisisAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default)
+            => ListarCatalogoFiltroAsync(descriptor, idEmpresa, "ProductosServiciosCategorias", cancellationToken);
+
+        private async Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarCatalogoFiltroAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, string table, CancellationToken cancellationToken)
+        {
+            EnsureTenant(descriptor, idEmpresa);
+            string safeTable = table == "ProductosServiciosMarcas" ? table : "ProductosServiciosCategorias";
+            await using SqlConnection connection = _connectionFactory.CreateConnection(descriptor);
+            await connection.OpenAsync(cancellationToken);
+            using SqlCommand command = new($"SELECT id, Nombre FROM dbo.{safeTable} WHERE idEmpresa=@IdEmpresa AND Activo=1 AND FechaArchivado IS NULL ORDER BY Nombre", connection);
+            command.Parameters.Add("@IdEmpresa", SqlDbType.UniqueIdentifier).Value = idEmpresa;
+            using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+            List<CurvasSiembraSucursalDto> result = new();
+            while (await reader.ReadAsync(cancellationToken)) result.Add(new CurvasSiembraSucursalDto { Id = reader.GetGuid(0), Nombre = reader.GetString(1) });
+            return result;
+        }
+
         public async Task<CurvasAnalisisResponse> AnalizarAsync(
             TenantDatabaseDescriptor descriptor,
             Guid idEmpresa,
@@ -184,24 +206,32 @@ ORDER BY Nombre", ("@IdEmpresa", idEmpresa));
             int pageSize = request.TamanoPagina is 25 or 50 or 100 ? request.TamanoPagina : 25;
             string status = NormalizeAnalysisStatus(request.Estado);
             string product = (request.Producto ?? string.Empty).Trim();
+            Guid[] branches = (request.IdsSucursales ?? Array.Empty<Guid>()).Concat(request.IdSucursal.HasValue ? new[] { request.IdSucursal.Value } : Array.Empty<Guid>()).Where(id => id != Guid.Empty).Distinct().ToArray();
+            string branchFilter = branches.Length == 0 ? "1=1" : $"s.id IN ({string.Join(",", branches.Select((_, index) => "@Sucursal" + index))})";
             Stopwatch stopwatch = Stopwatch.StartNew();
 
             await using SqlConnection connection = _connectionFactory.CreateConnection(descriptor);
             await connection.OpenAsync(cancellationToken);
-            using SqlCommand command = new(@"
+            using SqlCommand command = new($@"
 ;WITH SucursalesFiltradas AS (
     SELECT s.id, ISNULL(NULLIF(LTRIM(RTRIM(s.Nombre)), ''), 'Sucursal') AS Nombre
     FROM dbo.Sucursales s
     WHERE s.idEmpresa = @IdEmpresa
       AND ISNULL(s.borrado, 0) = 0
-      AND (@IdSucursal IS NULL OR s.id = @IdSucursal)
+      AND ({branchFilter})
 ), Identidades AS (
     SELECT p.id AS IdProductoServicio, ISNULL(p.Codigo, '') AS Codigo, p.Nombre AS Producto,
-           v.id AS IdVariante, ISNULL(v.Nombre, '') AS Variante
+           v.id AS IdVariante, ISNULL(v.Nombre, '') AS Variante,
+           p.idCategoria AS IdCategoria, ISNULL(cat.Nombre, '') AS Categoria,
+           p.idMarca AS IdMarca, ISNULL(mar.Nombre, '') AS Marca
     FROM dbo.ProductosServicios p
     LEFT JOIN dbo.ProductosServiciosVariantes v
       ON v.idEmpresa = p.idEmpresa AND v.idProductoServicio = p.id AND v.Activo = 1
+    INNER JOIN dbo.ProductosServiciosCategorias cat ON cat.idEmpresa=p.idEmpresa AND cat.id=p.idCategoria AND cat.Activo=1
+    LEFT JOIN dbo.ProductosServiciosMarcas mar ON mar.idEmpresa=p.idEmpresa AND mar.id=p.idMarca AND mar.Activo=1
     WHERE p.idEmpresa = @IdEmpresa AND p.Tipo = @TipoProducto AND p.Activo = 1
+      AND (@IdCategoria IS NULL OR p.idCategoria=@IdCategoria)
+      AND (@IdMarca IS NULL OR p.idMarca=@IdMarca)
       AND (@Producto = '' OR p.Nombre LIKE @ProductoLike OR ISNULL(p.Codigo, '') LIKE @ProductoLike OR ISNULL(v.Nombre, '') LIKE @ProductoLike)
       AND (v.id IS NOT NULL OR NOT EXISTS (
           SELECT 1 FROM dbo.ProductosServiciosVariantes vx
@@ -225,7 +255,8 @@ ORDER BY Nombre", ("@IdEmpresa", idEmpresa));
     GROUP BY d.idSucursal, d.idProductoServicio, d.idVariante
 ), Base AS (
     SELECT su.id AS IdSucursal, su.Nombre AS Sucursal,
-           i.IdProductoServicio, i.Codigo, i.Producto, i.IdVariante, i.Variante,
+           i.IdProductoServicio, i.Codigo, i.Producto, i.IdVariante, i.Variante, i.IdCategoria, i.Categoria, i.IdMarca, i.Marca,
+           CASE WHEN cd.id IS NULL THEN 0 ELSE 1 END AS TieneCurva,
            CASE WHEN cd.id IS NULL THEN NULL ELSE c.id END AS IdCurva,
            CASE WHEN cd.id IS NULL THEN '' ELSE ISNULL(c.Nombre, '') END AS Curva,
            CAST(ISNULL(cd.CantidadBaseObjetivo, 0) AS decimal(18,6)) AS Objetivo,
@@ -252,29 +283,45 @@ ORDER BY Nombre", ("@IdEmpresa", idEmpresa));
     LEFT JOIN Transitos tr
       ON tr.idSucursal = su.id AND tr.idProductoServicio = i.IdProductoServicio
      AND ((tr.idVariante IS NULL AND i.IdVariante IS NULL) OR tr.idVariante = i.IdVariante)
+), BasePresentacion AS (
+    SELECT IdSucursal, Sucursal, IdProductoServicio, Codigo, Producto, IdVariante, Variante, IdCategoria, Categoria, IdMarca, Marca,
+           TieneCurva, IdCurva, Curva, Objetivo, Existencia, Transito
+    FROM Base
+    WHERE @Consolidado = 0
+    UNION ALL
+    SELECT CAST('00000000-0000-0000-0000-000000000000' AS uniqueidentifier), 'Consolidado',
+           IdProductoServicio, Codigo, Producto, IdVariante, Variante, IdCategoria, Categoria, IdMarca, Marca,
+           MAX(TieneCurva), NULL, 'Consolidado',
+           CAST(SUM(Objetivo) AS decimal(18,6)), CAST(SUM(Existencia) AS decimal(18,6)), CAST(SUM(Transito) AS decimal(18,6))
+    FROM Base
+    WHERE @Consolidado = 1
+    GROUP BY IdProductoServicio, Codigo, Producto, IdVariante, Variante, IdCategoria, Categoria, IdMarca, Marca
 ), Calculado AS (
     SELECT *, CAST(Existencia + Transito AS decimal(18,6)) AS Cobertura,
-           CAST(CASE WHEN IdCurva IS NOT NULL AND Objetivo > Existencia + Transito THEN Objetivo - (Existencia + Transito) ELSE 0 END AS decimal(18,6)) AS Hueco,
-           CAST(CASE WHEN IdCurva IS NOT NULL AND Existencia + Transito > Objetivo THEN (Existencia + Transito) - Objetivo ELSE 0 END AS decimal(18,6)) AS Copete,
-           CASE WHEN IdCurva IS NULL THEN 'SIN_CURVA'
+           CAST(CASE WHEN TieneCurva = 1 AND Objetivo > Existencia + Transito THEN Objetivo - (Existencia + Transito) ELSE 0 END AS decimal(18,6)) AS Hueco,
+           CAST(CASE WHEN TieneCurva = 1 AND Existencia + Transito > Objetivo THEN (Existencia + Transito) - Objetivo ELSE 0 END AS decimal(18,6)) AS Copete,
+           CASE WHEN TieneCurva = 0 THEN 'SIN_CURVA'
                 WHEN Objetivo > Existencia + Transito THEN 'HUECO'
                 WHEN Existencia + Transito > Objetivo THEN 'COPETE'
                 ELSE 'EN_OBJETIVO' END AS Estado
-    FROM Base
+    FROM BasePresentacion
 ), Filtrado AS (
-    SELECT * FROM Calculado WHERE @Estado = 'TODOS' OR Estado = @Estado
+    SELECT * FROM Calculado WHERE @Estado = 'TODOS' OR Estado = @Estado OR (@Estado='AMBOS' AND Estado IN ('HUECO','COPETE'))
 )
-SELECT IdSucursal, Sucursal, IdProductoServicio, Codigo, Producto, IdVariante, Variante,
+SELECT IdSucursal, Sucursal, IdProductoServicio, Codigo, Producto, IdVariante, Variante, IdCategoria, Categoria, IdMarca, Marca,
        IdCurva, Curva, Objetivo, Existencia, Transito, Cobertura, Hueco, Copete, Estado,
        COUNT(1) OVER() AS TotalRegistros
 FROM Filtrado
 ORDER BY Sucursal, Producto, Variante, IdProductoServicio, IdVariante
 OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", connection);
             command.Parameters.Add("@IdEmpresa", SqlDbType.UniqueIdentifier).Value = idEmpresa;
-            command.Parameters.Add("@IdSucursal", SqlDbType.UniqueIdentifier).Value = (object?)request.IdSucursal ?? DBNull.Value;
+            for (int index = 0; index < branches.Length; index++) command.Parameters.Add("@Sucursal" + index, SqlDbType.UniqueIdentifier).Value = branches[index];
+            command.Parameters.Add("@IdCategoria", SqlDbType.UniqueIdentifier).Value = (object?)request.IdCategoria ?? DBNull.Value;
+            command.Parameters.Add("@IdMarca", SqlDbType.UniqueIdentifier).Value = (object?)request.IdMarca ?? DBNull.Value;
             command.Parameters.Add("@Producto", SqlDbType.NVarChar, 150).Value = product;
             command.Parameters.Add("@ProductoLike", SqlDbType.NVarChar, 160).Value = $"%{product}%";
             command.Parameters.Add("@Estado", SqlDbType.VarChar, 20).Value = status;
+            command.Parameters.Add("@Consolidado", SqlDbType.Bit).Value = request.Consolidado;
             command.Parameters.Add("@TipoProducto", SqlDbType.TinyInt).Value = TipoProducto;
             command.Parameters.Add("@EstadoGenerada", SqlDbType.TinyInt).Value = OcEstadoGenerada;
             command.Parameters.Add("@EstadoParcial", SqlDbType.TinyInt).Value = OcEstadoParcialmenteRecibida;
@@ -298,6 +345,10 @@ OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", connection);
                     Producto = reader.GetString(reader.GetOrdinal("Producto")),
                     IdVariante = reader.IsDBNull(reader.GetOrdinal("IdVariante")) ? null : reader.GetGuid(reader.GetOrdinal("IdVariante")),
                     Variante = reader.GetString(reader.GetOrdinal("Variante")),
+                    IdCategoria = reader.GetGuid(reader.GetOrdinal("IdCategoria")),
+                    Categoria = reader.GetString(reader.GetOrdinal("Categoria")),
+                    IdMarca = reader.IsDBNull(reader.GetOrdinal("IdMarca")) ? null : reader.GetGuid(reader.GetOrdinal("IdMarca")),
+                    Marca = reader.GetString(reader.GetOrdinal("Marca")),
                     IdCurva = reader.IsDBNull(reader.GetOrdinal("IdCurva")) ? null : reader.GetGuid(reader.GetOrdinal("IdCurva")),
                     Curva = reader.GetString(reader.GetOrdinal("Curva")),
                     Objetivo = reader.GetDecimal(reader.GetOrdinal("Objetivo")),
@@ -329,7 +380,7 @@ OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", connection);
         private static string NormalizeAnalysisStatus(string? value)
         {
             string status = (value ?? "TODOS").Trim().ToUpperInvariant();
-            return status is "TODOS" or "HUECO" or "COPETE" or "EN_OBJETIVO" or "SIN_CURVA"
+            return status is "TODOS" or "AMBOS" or "HUECO" or "COPETE" or "EN_OBJETIVO" or "SIN_CURVA"
                 ? status
                 : throw new InvalidOperationException("CURVA_ANALISIS_ESTADO_INVALIDO");
         }

@@ -18,9 +18,30 @@ namespace checklistWs.Services.Tenant
         public const int ListaPreciosLatestVersion = V2;
         public const int CotizacionesLatestVersion = V2;
         public const int KitsLatestVersion = V1;
+        public const int ComercialLatestVersion = V3;
+        public const int AsistenciaLatestVersion = V1;
 
         public SchemaContract GetContract(string scope, int? version = null)
         {
+            if (string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase))
+            {
+                int asistenciaVersion=version??AsistenciaLatestVersion;
+                if(asistenciaVersion!=AsistenciaLatestVersion)throw new InvalidOperationException("SCHEMA_CONTRACT_VERSION_NOT_SUPPORTED");
+                return AsistenciaSchemaContractFactory.GetV1Contract();
+            }
+
+            if (string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+            {
+                int comercialVersion = version ?? ComercialLatestVersion;
+                return comercialVersion switch
+                {
+                    V1=>ComercialSchemaContractFactory.GetV1Contract(),
+                    V2=>ComercialV2SchemaContractFactory.GetV2Contract(),
+                    V3=>ComercialV3SchemaContractFactory.GetV3Contract(),
+                    _=>throw new InvalidOperationException("SCHEMA_CONTRACT_VERSION_NOT_SUPPORTED")
+                };
+            }
+
             if (string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase))
             {
                 return KitsSchemaContractFactory.GetContract(version ?? KitsLatestVersion);

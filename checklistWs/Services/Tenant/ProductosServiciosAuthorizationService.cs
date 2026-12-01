@@ -70,7 +70,8 @@ WHERE u.idEmpresa = @IdEmpresa
                     }
                 }
 
-                if (string.Equals(nombreRol, "SuperAdmin", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(nombreRol, "SuperAdmin", StringComparison.OrdinalIgnoreCase) &&
+                    (!IsCommercialPermission(permissionCode) || IsOfficialSuperAdminCommercialPermission(permissionCode)))
                 {
                     return new ProductosServiciosAuthorizationDecision
                     {
@@ -242,7 +243,27 @@ WHERE u.idEmpresa = @IdEmpresa
                 string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.SucursalesPermissionCode, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.OrdenesCompraPermissionCode, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.RecepcionPermissionCode, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.CurvasPermissionCode, StringComparison.OrdinalIgnoreCase);
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.CurvasPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasPermissionCode, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsCommercialPermission(string permissionCode)
+        {
+            return string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasNuevaPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasCotizacionesPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasDevolucionesPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasPedidosPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasConfiguracionPermissionCode, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsOfficialSuperAdminCommercialPermission(string permissionCode)
+        {
+            return string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasNuevaPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasCotizacionesPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasDevolucionesPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasPedidosPermissionCode, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(permissionCode, ProductosServiciosAuthorizationDefaults.VentasConfiguracionPermissionCode, StringComparison.OrdinalIgnoreCase);
         }
 
         private sealed class LegacyPermissionNode

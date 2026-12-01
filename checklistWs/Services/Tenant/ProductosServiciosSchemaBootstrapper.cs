@@ -197,14 +197,24 @@ namespace checklistWs.Services.Tenant
                 string.Equals(scope, DatabaseScopes.Curvas, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(scope, DatabaseScopes.ListaPrecios, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(scope, DatabaseScopes.Cotizaciones, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase);
+                string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase);
         }
 
         private static int? ResolveBootstrapVersion(string scope)
         {
-            return string.Equals(scope, DatabaseScopes.Cotizaciones, StringComparison.OrdinalIgnoreCase)
-                ? ProductosServiciosSchemaContractProvider.V1
-                : null;
+            if (string.Equals(scope, DatabaseScopes.Cotizaciones, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProductosServiciosSchemaContractProvider.V1;
+            }
+
+            if (string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProductosServiciosSchemaContractProvider.ComercialLatestVersion;
+            }
+
+            return null;
         }
 
         private static SchemaProvisionResult NotAllowed(DatabaseClassificationResult classification)

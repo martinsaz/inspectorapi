@@ -432,6 +432,34 @@ namespace checklistWs.Tests.Services.Tenant
             Assert.Equal(ProductosServiciosSchemaContractProvider.ListaPreciosLatestVersion, result.ContractVersion);
         }
 
+        [Fact]
+        public async Task ComBoot01_EmptyAuthorizedContext_ProvisionsOfficialV3()
+        {
+            Harness harness = new();
+
+            SchemaProvisionResult result = await harness.Bootstrapper.ProvisionScopeAsync(
+                DescriptorA,
+                IdentityA,
+                DatabaseScopes.Comercial);
+
+            Assert.Equal(SchemaProvisionResultStatus.Provisioned, result.Status);
+            Assert.Equal("PROVISIONED", result.ReasonCode);
+            Assert.Equal(ProductosServiciosSchemaContractProvider.V3, result.ContractVersion);
+            Assert.Equal(18, result.TablesCreated);
+            Assert.Equal(260, result.ColumnsCreated);
+            Assert.Equal(75, result.IndexesCreated);
+            Assert.Equal(54, result.ForeignKeysCreated);
+            Assert.Equal(42, result.ChecksCreated);
+            SchemaContract contract = Assert.IsType<SchemaContract>(harness.Executor.LastContract);
+            Assert.Equal(DatabaseScopes.Comercial, contract.Scope);
+            Assert.Equal(
+                new SchemaManifestProvider().CreateManifest(contract).ManifestHash,
+                result.ManifestHash);
+            SchemaControlState state = Assert.Single(harness.Repository.States);
+            Assert.Equal(DatabaseScopes.Comercial, state.Scope);
+            Assert.Equal(contract.ContractVersion, state.CurrentVersion);
+        }
+
         private static SchemaContract Contract() => new ProductosServiciosSchemaContractProvider().GetContract(DatabaseScopes.ProductosServicios);
 
         private sealed class Harness

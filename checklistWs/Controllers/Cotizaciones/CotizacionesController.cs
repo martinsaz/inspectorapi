@@ -12,6 +12,7 @@ using checklistWs.Services.Tenant;
 using checklistWs.Utiles;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -20,7 +21,7 @@ namespace checklistWs.Controllers.Cotizaciones
 {
     [Route("api/[controller]")]
     [ApiController]
-    public class CotizacionesController : ControllerBase
+    public class CotizacionesController : ControllerBase, IAsyncActionFilter
     {
         private const byte TipoProducto = 1;
         private const int FolioPadding = 6;
@@ -63,6 +64,34 @@ namespace checklistWs.Controllers.Cotizaciones
             _protector = dataProtectionProvider.CreateProtector("checklistWs.Configuracion.CorreoSaliente.Password.v1");
             _documentEmailService = documentEmailService;
             _logger = logger;
+        }
+
+        [NonAction]
+        public async Task OnActionExecutionAsync(ActionExecutingContext actionContext, ActionExecutionDelegate next)
+        {
+            Guid? clientEmpresa = actionContext.ActionArguments.TryGetValue("idEmpresa", out object? raw) && raw is Guid parsed ? parsed : null;
+            if (!TryResolveRequestContext(clientEmpresa, out RequestContext requestContext, out IActionResult? error))
+            {
+                actionContext.Result = error;
+                return;
+            }
+            ProductosServiciosPermissionRequirement requirement = HttpMethods.IsGet(Request.Method) || HttpMethods.IsHead(Request.Method)
+                ? ProductosServiciosPermissionRequirement.Read
+                : ProductosServiciosPermissionRequirement.Write;
+            ProductosServiciosAuthorizationDecision authorization = await _authorizationService.AuthorizeAsync(new ProductosServiciosAuthorizationRequest
+            {
+                IdEmpresa = requestContext.IdEmpresa,
+                UserId = requestContext.UserId,
+                TenantDatabase = requestContext.TenantDatabase,
+                Requirement = requirement,
+                PermissionCode = ProductosServiciosAuthorizationDefaults.VentasCotizacionesPermissionCode
+            }, HttpContext.RequestAborted);
+            if (!authorization.IsAllowed(requirement))
+            {
+                actionContext.Result = StatusCode(403, new { code = "COTIZACIONES_FORBIDDEN", referenceId = authorization.ReferenceId });
+                return;
+            }
+            await next();
         }
 
         [HttpGet("ObtenerCotizaciones")]

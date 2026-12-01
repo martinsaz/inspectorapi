@@ -50,6 +50,14 @@ namespace checklistWs.Tests.Services.Tenant
         }
 
         [Theory]
+        [InlineData("CHECK (Capacidad IN (1))", "([Capacidad]=(1))")]
+        [InlineData("Tipo IN ('A')", "([Tipo]=N'A')")]
+        public void CheckSingletonInAndEquality_AreEquivalent(string expected, string actual)
+        {
+            Assert.True(SchemaDefinitionNormalizer.Same(actual, expected));
+        }
+
+        [Theory]
         [InlineData("Nivel BETWEEN 1 AND 10", "([Nivel]>=(1) AND [Nivel]<=(9))")]
         [InlineData("Nivel BETWEEN 1 AND 10", "([Nivel]>=(0) AND [Nivel]<=(10))")]
         [InlineData("Nivel BETWEEN 1 AND 10", "([Nivel]>=(1) AND [Nivel]<=(11))")]

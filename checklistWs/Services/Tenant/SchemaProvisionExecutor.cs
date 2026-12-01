@@ -32,7 +32,52 @@ namespace checklistWs.Services.Tenant
 
             try
             {
-                foreach (string sql in _sqlGenerator.CreateProvisioningCommands(contract))
+                IReadOnlyCollection<string> preconditions = Array.Empty<string>();
+                IReadOnlyCollection<string> provisioningCommands;
+                if (string.Equals(contract.Scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (contract.ContractVersion != ProductosServiciosSchemaContractProvider.ComercialLatestVersion)
+                    {
+                        throw new InvalidOperationException("COMERCIAL_EMPTY_PROVISION_TARGET_MUST_BE_LATEST");
+                    }
+
+                    string expectedManifest = new SchemaManifestProvider()
+                        .CreateManifest(ComercialV3SchemaContractFactory.GetV3Contract())
+                        .ManifestHash;
+                    if (!string.Equals(expectedManifest, manifest.ManifestHash, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException("COMERCIAL_V3_PROVISION_MANIFEST_MISMATCH");
+                    }
+
+                    preconditions = ComercialV1MigrationPackage.BuildSqlPreconditions(contract);
+                    provisioningCommands = new[] { ComercialV1MigrationPackage.BuildSql(contract, _sqlGenerator) };
+                }
+                else if (string.Equals(contract.Scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase))
+                {
+                    SchemaMigrationDefinition asistenciaV1=AsistenciaV1MigrationPackage
+                        .Create(new SchemaManifestProvider(),_sqlGenerator).Migrations.Single();
+                    if(!string.Equals(asistenciaV1.TargetManifestHash,manifest.ManifestHash,StringComparison.Ordinal))
+                        throw new InvalidOperationException("ASISTENCIA_V1_PROVISION_MANIFEST_MISMATCH");
+                    preconditions=asistenciaV1.Preconditions;
+                    provisioningCommands=new[]{asistenciaV1.UpSql};
+                }
+                else
+                {
+                    provisioningCommands = _sqlGenerator.CreateProvisioningCommands(contract);
+                }
+
+                foreach (string precondition in preconditions)
+                {
+                    using SqlCommand command = new SqlCommand(precondition, connection, transaction);
+                    command.CommandTimeout = 60;
+                    object? result = await command.ExecuteScalarAsync(cancellationToken);
+                    if (result != null && result != DBNull.Value && Convert.ToInt32(result) == 0)
+                    {
+                        throw new InvalidOperationException("PROVISION_PRECONDITION_FAILED");
+                    }
+                }
+
+                foreach (string sql in provisioningCommands)
                 {
                     using SqlCommand command = new SqlCommand(sql, connection, transaction);
                     command.CommandTimeout = 60;

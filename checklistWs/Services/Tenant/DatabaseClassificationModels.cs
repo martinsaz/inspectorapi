@@ -31,6 +31,8 @@ namespace checklistWs.Services.Tenant
         public const string ListaPrecios = "ListaPrecios";
         public const string Cotizaciones = "Cotizaciones";
         public const string Kits = "Kits";
+        public const string Comercial = "Comercial";
+        public const string Asistencia = "Asistencia";
     }
 
     public sealed class DatabaseSchemaProbeResult

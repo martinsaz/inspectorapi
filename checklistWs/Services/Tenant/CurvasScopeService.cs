@@ -8,6 +8,8 @@ namespace checklistWs.Services.Tenant
         Task<Guid> CrearCurvaAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CurvaCrearRequest request, CancellationToken cancellationToken = default);
         Task<Guid> AgregarDetalleAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CurvaDetalleRequest request, CancellationToken cancellationToken = default);
         Task<Guid> SembrarAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CurvaSiembraRequest request, CancellationToken cancellationToken = default);
+        Task<int> SembrarCurvaCompletaAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, Guid idSucursal, Guid idCurva, Guid? usuarioId, CancellationToken cancellationToken = default);
+        Task<int> SembrarCurvaCompletaMultisucursalAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, IReadOnlyList<Guid> idsSucursales, Guid idCurva, Guid? usuarioId, Guid? idProductoServicio = null, CancellationToken cancellationToken = default);
         Task<bool> CerrarSiembraAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, Guid idSiembra, Guid? usuarioId, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<CurvasSiembraSucursalDto>> ListarSucursalesSiembraAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<CurvasSiembraCurvaDto>> ListarCurvasActivasSiembraAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, CancellationToken cancellationToken = default);
@@ -611,6 +613,88 @@ ORDER BY Nombre", connection);
             }
             await EnsureCurvaDetalleAsync(connection, transaction, idEmpresa, request.IdCurva, request.IdProductoServicio, request.IdVariante, cancellationToken);
 
+            Guid id = await InsertarSiembraAsync(connection, transaction, idEmpresa, request, cancellationToken);
+            transaction.Commit();
+            return id;
+        }
+
+        public async Task<int> SembrarCurvaCompletaAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, Guid idSucursal, Guid idCurva, Guid? usuarioId, CancellationToken cancellationToken = default)
+            => await SembrarCurvaCompletaMultisucursalAsync(descriptor, idEmpresa, new[] { idSucursal }, idCurva, usuarioId, null, cancellationToken);
+
+        public async Task<int> SembrarCurvaCompletaMultisucursalAsync(TenantDatabaseDescriptor descriptor, Guid idEmpresa, IReadOnlyList<Guid> idsSucursales, Guid idCurva, Guid? usuarioId, Guid? idProductoServicio = null, CancellationToken cancellationToken = default)
+        {
+            Guid[] sucursales = (idsSucursales ?? Array.Empty<Guid>()).Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (sucursales.Length == 0)
+            {
+                throw new InvalidOperationException("Selecciona al menos una sucursal.");
+            }
+            await using SqlConnection connection = _connectionFactory.CreateConnection(descriptor);
+            await connection.OpenAsync(cancellationToken);
+            using SqlTransaction transaction = connection.BeginTransaction(IsolationLevel.Serializable);
+            foreach (Guid idSucursal in sucursales)
+            {
+                await EnsureSucursalAsync(connection, transaction, idEmpresa, idSucursal, cancellationToken);
+            }
+            await EnsureCurvaActivaAsync(connection, transaction, idEmpresa, idCurva, cancellationToken);
+
+            List<CurvaSiembraRequest> detalles = new();
+            using (SqlCommand command = new(@"
+SELECT d.idProductoServicio, d.idVariante
+FROM dbo.CurvasDetalle d WITH (UPDLOCK, HOLDLOCK)
+WHERE d.idEmpresa = @IdEmpresa
+  AND d.idCurva = @IdCurva
+  AND (@IdProductoServicio IS NULL OR d.idProductoServicio = @IdProductoServicio)
+  AND d.Activo = 1
+  AND d.FechaArchivado IS NULL
+ORDER BY d.idProductoServicio, d.idVariante", connection, transaction))
+            {
+                command.Parameters.Add("@IdEmpresa", SqlDbType.UniqueIdentifier).Value = idEmpresa;
+                command.Parameters.Add("@IdCurva", SqlDbType.UniqueIdentifier).Value = idCurva;
+                command.Parameters.Add("@IdProductoServicio", SqlDbType.UniqueIdentifier).Value = (object?)idProductoServicio ?? DBNull.Value;
+                using SqlDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    detalles.Add(new CurvaSiembraRequest
+                    {
+                        IdCurva = idCurva,
+                        IdProductoServicio = reader.GetGuid(reader.GetOrdinal("idProductoServicio")),
+                        IdVariante = ReadNullableGuid(reader, "idVariante"),
+                        UsuarioId = usuarioId
+                    });
+                }
+            }
+
+            if (detalles.Count == 0)
+            {
+                throw new InvalidOperationException("La curva activa no contiene objetivos disponibles.");
+            }
+
+            // Valida la curva completa antes de ejecutar el primer cambio, dentro de la misma transacción.
+            foreach (CurvaSiembraRequest detalle in detalles)
+            {
+                await EnsureProductoAsync(connection, transaction, idEmpresa, detalle.IdProductoServicio, requireProducto: true, cancellationToken);
+                if (detalle.IdVariante.HasValue)
+                {
+                    await EnsureVarianteAsync(connection, transaction, idEmpresa, detalle.IdProductoServicio, detalle.IdVariante.Value, cancellationToken);
+                }
+                await EnsureCurvaDetalleAsync(connection, transaction, idEmpresa, idCurva, detalle.IdProductoServicio, detalle.IdVariante, cancellationToken);
+            }
+
+            foreach (Guid idSucursal in sucursales)
+            {
+                foreach (CurvaSiembraRequest detalle in detalles)
+                {
+                    detalle.IdSucursal = idSucursal;
+                    await InsertarSiembraAsync(connection, transaction, idEmpresa, detalle, cancellationToken);
+                }
+            }
+
+            transaction.Commit();
+            return detalles.Count * sucursales.Length;
+        }
+
+        private static async Task<Guid> InsertarSiembraAsync(SqlConnection connection, SqlTransaction transaction, Guid idEmpresa, CurvaSiembraRequest request, CancellationToken cancellationToken)
+        {
             await ExecuteAsync(connection, transaction, @"
 UPDATE dbo.CurvasSiembra
 SET Estado = 3, FechaVigenciaFin = SYSUTCDATETIME(), FechaActualizacion = SYSUTCDATETIME(), idUsuarioActualizacion = @Usuario
@@ -639,7 +723,6 @@ VALUES
                 ("@IdVariante", Db(request.IdVariante)),
                 ("@IdCurva", request.IdCurva),
                 ("@Usuario", Db(request.UsuarioId)));
-            transaction.Commit();
             return id;
         }
 

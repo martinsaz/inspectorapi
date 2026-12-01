@@ -68,5 +68,11 @@ namespace checklistWs.Services.Tenant
         public const string CurvasCatalogoPermissionCode = "05005001";
         public const string CurvasSiembraPermissionCode = "05005002";
         public const string CurvasHuecosCopetesPermissionCode = "05005003";
+        public const string VentasPermissionCode = "06000000";
+        public const string VentasNuevaPermissionCode = "06001000";
+        public const string VentasCotizacionesPermissionCode = "06002000";
+        public const string VentasDevolucionesPermissionCode = "06003000";
+        public const string VentasPedidosPermissionCode = "06004000";
+        public const string VentasConfiguracionPermissionCode = "06005000";
     }
 }

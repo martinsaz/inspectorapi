@@ -79,6 +79,16 @@ namespace checklistWs.Services.Tenant
     {
         public int? GetKnownCurrentVersion(string scope)
         {
+            if (string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProductosServiciosSchemaContractProvider.AsistenciaLatestVersion;
+            }
+
+            if (string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+            {
+                return ProductosServiciosSchemaContractProvider.ComercialLatestVersion;
+            }
+
             if (string.Equals(scope, DatabaseScopes.ProductosServicios, StringComparison.OrdinalIgnoreCase))
             {
                 return ProductosServiciosSchemaContractProvider.LatestVersion;

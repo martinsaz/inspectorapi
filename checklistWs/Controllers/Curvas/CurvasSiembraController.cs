@@ -72,38 +72,31 @@ public sealed class CurvasSiembraController : ControllerBase
         TenantDatabaseDescriptor? descriptor = await ResolveDescriptorAsync(Guid.Empty, string.Empty);
         IActionResult? guard = await GuardAsync(descriptor, ProductosServiciosPermissionRequirement.Write);
         if (guard != null) return guard;
-        if (request == null || request.IdSucursal == Guid.Empty || request.IdCurva == Guid.Empty)
+        Guid[] sucursales = request == null
+            ? Array.Empty<Guid>()
+            : (request.IdsSucursales ?? Array.Empty<Guid>()).Concat(request.IdSucursal == Guid.Empty ? Array.Empty<Guid>() : new[] { request.IdSucursal }).Distinct().ToArray();
+        string modo = (request?.Modo ?? "GLOBAL").Trim().ToUpperInvariant();
+        Guid? producto = request?.IdProductoServicio is Guid idProducto && idProducto != Guid.Empty ? idProducto : null;
+        if (request == null || sucursales.Length == 0 || request.IdCurva == Guid.Empty ||
+            (modo != "GLOBAL" && modo != "INDIVIDUAL") || (modo == "INDIVIDUAL" && !producto.HasValue))
         {
-            return BadRequest(new CurvasSembrarCurvaResponse { Mensaje = "Selecciona una sucursal y una curva." });
+            return BadRequest(new CurvasSembrarCurvaResponse { Mensaje = "Selecciona sucursal, curva y un producto cuando el alcance sea Individual." });
         }
 
         try
         {
-            CurvasCatalogoDetalleDto? curva = await _curvasService.ObtenerCatalogoAsync(descriptor!, descriptor!.IdEmpresa, request.IdCurva, HttpContext.RequestAborted);
-            if (curva == null || !curva.Activo || curva.Detalles.Count == 0)
-            {
-                return BadRequest(new CurvasSembrarCurvaResponse { Mensaje = "La curva activa no contiene objetivos disponibles." });
-            }
-
             Guid? usuarioId = TryResolveUsuarioGuid();
-            foreach (CurvasCatalogoDetalleRenglonDto detalle in curva.Detalles)
-            {
-                await _curvasService.SembrarAsync(descriptor, descriptor.IdEmpresa, new CurvaSiembraRequest
-                {
-                    IdSucursal = request.IdSucursal,
-                    IdProductoServicio = detalle.IdProductoServicio,
-                    IdVariante = detalle.IdVariante,
-                    IdCurva = curva.Id,
-                    UsuarioId = usuarioId
-                }, HttpContext.RequestAborted);
-            }
+            int siembrasAplicadas = await _curvasService.SembrarCurvaCompletaMultisucursalAsync(
+                descriptor!, descriptor!.IdEmpresa, sucursales, request.IdCurva, usuarioId,
+                modo == "INDIVIDUAL" ? producto : null, HttpContext.RequestAborted);
 
-            IReadOnlyList<CurvasSiembraVigenteDto> vigentes = await _curvasService.ListarSiembrasVigentesAsync(descriptor, descriptor.IdEmpresa, request.IdSucursal, HttpContext.RequestAborted);
+            IReadOnlyList<CurvasSiembraVigenteDto> vigentes = await _curvasService.ListarSiembrasVigentesAsync(descriptor, descriptor.IdEmpresa, null, HttpContext.RequestAborted);
             return Ok(new CurvasSembrarCurvaResponse
             {
                 Exito = true,
                 Mensaje = "Curva sembrada correctamente.",
-                SiembrasAplicadas = curva.Detalles.Count,
+                SiembrasAplicadas = siembrasAplicadas,
+                SucursalesAplicadas = sucursales.Length,
                 Vigentes = vigentes
             });
         }

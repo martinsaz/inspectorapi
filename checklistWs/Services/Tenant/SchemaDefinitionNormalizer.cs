@@ -11,9 +11,19 @@ namespace checklistWs.Services.Tenant
             if (string.IsNullOrWhiteSpace(actual) || string.IsNullOrWhiteSpace(expected)) return false;
             string a = Normalize(actual);
             string e = Normalize(expected);
+            a = NormalizeSingletonSet(a);
+            e = NormalizeSingletonSet(e);
             if (string.Equals(a, e, StringComparison.OrdinalIgnoreCase)) return true;
             if (string.Equals(NormalizeInOr(a), NormalizeInOr(e), StringComparison.OrdinalIgnoreCase)) return true;
             return string.Equals(NormalizeClosedRange(a), NormalizeClosedRange(e), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string NormalizeSingletonSet(string value)
+        {
+            Match singleton = Regex.Match(value, @"^INSET:(?<column>[A-Z0-9_]+):(?<item>[^|]+)$", RegexOptions.CultureInvariant);
+            return singleton.Success
+                ? $"{singleton.Groups["column"].Value}={singleton.Groups["item"].Value}"
+                : value;
         }
 
         public static string Normalize(string value)

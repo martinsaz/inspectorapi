@@ -165,6 +165,8 @@ namespace checklistWs.Models.OrdenesCompra
         public decimal CantidadOrdenada { get; set; }
         public decimal CantidadRecibida { get; set; }
         public decimal CantidadPendiente { get; set; }
+        public decimal CantidadPendienteHistorica { get; set; }
+        public decimal CantidadPendienteOperativa { get; set; }
         public decimal Total { get; set; }
         public DateTime FechaCreacion { get; set; }
         public bool PuedeEditar { get; set; }
@@ -204,6 +206,8 @@ namespace checklistWs.Models.OrdenesCompra
         public Guid? IdUsuarioCancelacion { get; set; }
         public DateTime FechaCreacion { get; set; }
         public DateTime FechaActualizacion { get; set; }
+        public decimal CantidadPendienteHistorica { get; set; }
+        public decimal CantidadPendienteOperativa { get; set; }
         public List<OrdenCompraPartidaDetalleDto> Partidas { get; set; } = new List<OrdenCompraPartidaDetalleDto>();
     }
 
@@ -338,6 +342,8 @@ namespace checklistWs.Models.OrdenesCompra
         public decimal CantidadOrdenada { get; set; }
         public decimal CantidadRecibida { get; set; }
         public decimal CantidadPendiente { get; set; }
+        public decimal CantidadPendienteHistorica { get; set; }
+        public decimal CantidadPendienteOperativa { get; set; }
         public decimal Total { get; set; }
         public DateTime FechaCreacion { get; set; }
     }

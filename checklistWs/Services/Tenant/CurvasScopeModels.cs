@@ -66,7 +66,10 @@ namespace checklistWs.Services.Tenant
     public sealed class CurvasSembrarCurvaRequest
     {
         public Guid IdSucursal { get; set; }
+        public IReadOnlyList<Guid> IdsSucursales { get; set; } = Array.Empty<Guid>();
         public Guid IdCurva { get; set; }
+        public string Modo { get; set; } = "GLOBAL";
+        public Guid? IdProductoServicio { get; set; }
     }
 
     public sealed class CurvasSembrarCurvaResponse
@@ -74,6 +77,7 @@ namespace checklistWs.Services.Tenant
         public bool Exito { get; set; }
         public string Mensaje { get; set; } = string.Empty;
         public int SiembrasAplicadas { get; set; }
+        public int SucursalesAplicadas { get; set; }
         public IReadOnlyList<CurvasSiembraVigenteDto> Vigentes { get; set; } = Array.Empty<CurvasSiembraVigenteDto>();
     }
 
@@ -216,8 +220,12 @@ namespace checklistWs.Services.Tenant
         public Guid IdEmpresa { get; set; }
         public string EmpresaKey { get; set; } = string.Empty;
         public Guid? IdSucursal { get; set; }
+        public IReadOnlyList<Guid> IdsSucursales { get; set; } = Array.Empty<Guid>();
+        public Guid? IdMarca { get; set; }
+        public Guid? IdCategoria { get; set; }
         public string? Producto { get; set; }
         public string Estado { get; set; } = "TODOS";
+        public bool Consolidado { get; set; }
         public int Pagina { get; set; } = 1;
         public int TamanoPagina { get; set; } = 25;
     }
@@ -241,6 +249,10 @@ namespace checklistWs.Services.Tenant
         public string Producto { get; set; } = string.Empty;
         public Guid? IdVariante { get; set; }
         public string Variante { get; set; } = string.Empty;
+        public Guid IdCategoria { get; set; }
+        public string Categoria { get; set; } = string.Empty;
+        public Guid? IdMarca { get; set; }
+        public string Marca { get; set; } = string.Empty;
         public Guid? IdCurva { get; set; }
         public string Curva { get; set; } = string.Empty;
         public decimal Objetivo { get; set; }

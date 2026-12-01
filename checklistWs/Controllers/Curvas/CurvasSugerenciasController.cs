@@ -160,6 +160,27 @@ namespace checklistWs.Controllers.Curvas
             }
         }
 
+        [HttpGet("Analisis/Marcas")]
+        public async Task<IActionResult> MarcasAnalisis() => await CatalogoAnalisisAsync("marcas");
+
+        [HttpGet("Analisis/Categorias")]
+        public async Task<IActionResult> CategoriasAnalisis() => await CatalogoAnalisisAsync("categorias");
+
+        private async Task<IActionResult> CatalogoAnalisisAsync(string catalogo)
+        {
+            TenantDatabaseDescriptor? descriptor = await ResolveDescriptorAsync(Guid.Empty, string.Empty);
+            if (descriptor == null) return Unauthorized(new { mensaje = "No fue posible resolver la empresa activa." });
+            IActionResult? guard = await GuardAsync(descriptor, ProductosServiciosAuthorizationDefaults.CurvasHuecosCopetesPermissionCode, ProductosServiciosPermissionRequirement.Read, DatabaseScopes.Curvas);
+            if (guard != null) return guard;
+            try
+            {
+                return Ok(catalogo == "marcas"
+                    ? await _motorService.ListarMarcasAnalisisAsync(descriptor, descriptor.IdEmpresa, HttpContext.RequestAborted)
+                    : await _motorService.ListarCategoriasAnalisisAsync(descriptor, descriptor.IdEmpresa, HttpContext.RequestAborted));
+            }
+            catch (Exception ex) { return HandleException(ex, "CatalogoAnalisis"); }
+        }
+
         private async Task<IActionResult?> GuardAsync(TenantDatabaseDescriptor descriptor, string permissionCode, ProductosServiciosPermissionRequirement requirement, params string[] scopes)
         {
             string userId = TryResolveUsuarioId();

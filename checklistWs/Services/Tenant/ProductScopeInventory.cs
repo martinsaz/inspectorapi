@@ -98,8 +98,21 @@ namespace checklistWs.Services.Tenant
             "dbo.KitsHistorial"
         };
 
+        private static readonly IReadOnlyCollection<string> ComercialTables =
+            ComercialV3SchemaContractFactory.GetV3Contract().Tables
+                .Select(table => table.FullName)
+                .ToArray();
+        private static readonly IReadOnlyCollection<string> AsistenciaTables =
+            AsistenciaSchemaContractFactory.GetV1Contract().Tables.Select(table=>table.FullName).ToArray();
+
         public IReadOnlyCollection<string> GetExpectedTables(string scope)
         {
+            if (string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase)) return AsistenciaTables;
+            if (string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+            {
+                return ComercialTables;
+            }
+
             if (string.Equals(scope, DatabaseScopes.ProductosServicios, StringComparison.OrdinalIgnoreCase))
             {
                 return ProductosServiciosTables;

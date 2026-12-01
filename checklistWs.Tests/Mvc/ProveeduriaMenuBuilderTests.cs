@@ -202,10 +202,11 @@ public sealed class ProveeduriaMenuBuilderTests
         List<Opciones> merged = ProveeduriaMenuBuilder.AddOfficialSuperAdminPermissions(existingMenu);
         List<Opciones> mergedAgain = ProveeduriaMenuBuilder.AddOfficialSuperAdminPermissions(merged);
 
-        Assert.Equal(3, mergedAgain.Count);
+        Assert.Equal(4, mergedAgain.Count);
         Assert.Contains(mergedAgain, option => option.Opcion == "01000000");
         Assert.Contains(mergedAgain, option => option.Opcion == "02000000");
         Assert.Contains(mergedAgain, option => option.Opcion == "05000000");
+        Assert.Contains(mergedAgain, option => option.Opcion == "06000000");
         Opciones proveeduria = mergedAgain.Single(option => option.Opcion == "05000000");
         Opciones ordenesCompra = proveeduria.Hijos.Single(option => option.Opcion == "05003000");
         Assert.Contains(ordenesCompra.Hijos, option => option.Opcion == "05003001");
@@ -244,6 +245,22 @@ public sealed class ProveeduriaMenuBuilderTests
     [InlineData("05001011", false)]
     [InlineData("05001011", true)]
     public void SuperAdminOfficialPermissionsResolveProveeduriaCodes(string permissionCode, bool requireWrite)
+    {
+        Assert.True(ProveeduriaMenuBuilder.HasOfficialSuperAdminPermission(permissionCode, requireWrite));
+    }
+
+    [Theory]
+    [InlineData("06001000", false)]
+    [InlineData("06001000", true)]
+    [InlineData("06002000", false)]
+    [InlineData("06002000", true)]
+    [InlineData("06003000", false)]
+    [InlineData("06003000", true)]
+    [InlineData("06004000", false)]
+    [InlineData("06004000", true)]
+    [InlineData("06005000", false)]
+    [InlineData("06005000", true)]
+    public void SuperAdminOfficialPermissionsResolveAuthorizedCommercialModules(string permissionCode, bool requireWrite)
     {
         Assert.True(ProveeduriaMenuBuilder.HasOfficialSuperAdminPermission(permissionCode, requireWrite));
     }

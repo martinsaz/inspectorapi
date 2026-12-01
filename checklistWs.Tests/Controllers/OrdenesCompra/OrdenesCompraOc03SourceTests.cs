@@ -64,6 +64,25 @@ namespace checklistWs.Tests.Controllers.OrdenesCompra
         }
 
         [Fact]
+        public void NuevaOc_ConsumesHuecosContextReadOnlyAndRevalidatesExactIdentity()
+        {
+            string api = ReadSource("checklistWs", "Controllers", "OrdenesCompra", "OrdenesCompraController.cs");
+            string mvc = ReadSource("inspector", "checklist", "Controllers", "Activos", "OrdenesCompraController.cs");
+            string view = ReadSource("inspector", "checklist", "Views", "Activos", "OrdenesCompra", "Nueva.cshtml");
+            string script = ReadSource("inspector", "checklist", "wwwroot", "js", "Activos", "OrdenesCompra", "OrdenesCompra.js");
+
+            Assert.Contains("Guid? idSucursal", mvc);
+            Assert.Contains("OrdenesCompraContextProducto", mvc);
+            Assert.Contains("data-oc-context-producto", view);
+            Assert.Contains("no se ha creado ni guardado ninguna orden", view);
+            Assert.Contains("applyIncomingContext", script);
+            Assert.Contains("idProductoServicio", script);
+            Assert.Contains("const selection = resolveSearchSelection(item);", script);
+            Assert.Contains("addPartidaFromSearch(item, selection.idVariante || null);", script);
+            Assert.Contains("ps.id = @IdProductoServicio", api);
+        }
+
+        [Fact]
         public void NuevaOcClient_RendersSafePlainDescriptionsAndDraftCopy()
         {
             string script = ReadSource("inspector", "checklist", "wwwroot", "js", "Activos", "OrdenesCompra", "OrdenesCompra.js");
@@ -370,9 +389,36 @@ namespace checklistWs.Tests.Controllers.OrdenesCompra
             Assert.DoesNotContain("updateReportKpis", script);
             Assert.Contains("<th>Ordenado</th>", view);
             Assert.Contains("<th>Recibido</th>", view);
-            Assert.Contains("<th>Pendiente</th>", view);
+            Assert.Contains("<th>Pendiente histórico</th>", view);
+            Assert.Contains("<th>Pendiente operativo</th>", view);
+            Assert.Contains("cbOcFiltroTipoFecha", view);
             Assert.Contains("cantidadBaseRecibidaAcumulada", script);
             Assert.Contains("estadoPartidaNombre", script);
+        }
+
+        [Fact]
+        public void ReporteOc_UsesApprovedDateSemanticsAndSeparatesHistoricalFromOperationalPending()
+        {
+            string source = ReadSource("checklistWs", "Controllers", "OrdenesCompra", "OrdenesCompraController.cs");
+            string models = ReadSource("checklistWs", "Models", "OrdenesCompra", "OrdenesCompraModels.cs");
+            string view = ReadSource("inspector", "checklist", "Views", "Activos", "OrdenesCompra", "Index.cshtml");
+            string script = ReadSource("inspector", "checklist", "wwwroot", "js", "Activos", "OrdenesCompra", "OrdenesCompra.js");
+
+            Assert.Contains("\"LLEGADA\" => \"oc.FechaLlegada\"", source);
+            Assert.Contains("\"VENCIMIENTO\" => \"oc.FechaMaxima\"", source);
+            Assert.Contains("_ => \"oc.FechaCreacion\"", source);
+            Assert.Contains("CASE WHEN oc.Estado = 3 THEN 0", source);
+            Assert.Contains("detalle.Estado == EstadoCancelada ? 0 : detalle.CantidadPendienteHistorica", source);
+            Assert.Contains("Pendiente histórico", source);
+            Assert.Contains("Pendiente operativo", source);
+            Assert.Contains("CantidadPendienteHistorica", models);
+            Assert.Contains("CantidadPendienteOperativa", models);
+            Assert.Contains("value=\"ALTA\"", view);
+            Assert.Contains("value=\"LLEGADA\"", view);
+            Assert.Contains("value=\"VENCIMIENTO\"", view);
+            Assert.Contains("tipoFecha", script);
+            Assert.Contains("cantidadPendienteHistorica", script);
+            Assert.Contains("cantidadPendienteOperativa", script);
         }
 
         [Fact]

@@ -204,7 +204,9 @@ namespace checklistWs.Services.Tenant
                 string.Equals(scope, DatabaseScopes.Curvas, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(scope, DatabaseScopes.ListaPrecios, StringComparison.OrdinalIgnoreCase) ||
                 string.Equals(scope, DatabaseScopes.Cotizaciones, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase);
+                string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase);
         }
     }
 }

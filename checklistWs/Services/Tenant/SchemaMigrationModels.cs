@@ -153,6 +153,16 @@ namespace checklistWs.Services.Tenant
 
         public SchemaMigrationPackage GetPackage(string scope)
         {
+            if (string.Equals(scope, DatabaseScopes.Asistencia, StringComparison.OrdinalIgnoreCase))
+            {
+                return AsistenciaV1MigrationPackage.Create(_manifestProvider);
+            }
+
+            if (string.Equals(scope, DatabaseScopes.Comercial, StringComparison.OrdinalIgnoreCase))
+            {
+                return ComercialV3MigrationPackage.Create(_manifestProvider);
+            }
+
             if (string.Equals(scope, DatabaseScopes.Kits, StringComparison.OrdinalIgnoreCase))
             {
                 SchemaContract kits = _contractProvider.GetContract(DatabaseScopes.Kits, ProductosServiciosSchemaContractProvider.KitsLatestVersion);

@@ -34,6 +34,11 @@ builder.Services.AddScoped<checklistWs.Services.Tenant.IDatabaseVersionEvidenceR
 builder.Services.AddScoped<checklistWs.Services.Tenant.IDatabaseStateClassifier, checklistWs.Services.Tenant.DatabaseStateClassifier>();
 builder.Services.AddScoped<checklistWs.Services.Tenant.IProductosServiciosHistoricalBaselineAdopter, checklistWs.Services.Tenant.ProductosServiciosHistoricalBaselineAdopter>();
 builder.Services.AddScoped<checklistWs.Services.Tenant.IProductosServiciosCompatibilityGate, checklistWs.Services.Tenant.ProductosServiciosCompatibilityGate>();
+builder.Services.AddScoped<checklistWs.Services.Comercial.IComercialCompatibilityGate, checklistWs.Services.Comercial.ComercialCompatibilityGate>();
+builder.Services.AddScoped<checklistWs.Services.Comercial.IComercialReturnPolicyProvider, checklistWs.Services.Comercial.SqlComercialReturnPolicyProvider>();
+builder.Services.AddScoped<checklistWs.Services.Comercial.IComercialCompanySchemaInitializer, checklistWs.Services.Comercial.ComercialCompanySchemaInitializer>();
+builder.Services.AddScoped<checklistWs.Services.Tenant.IComercialAuthorizedPreflight, checklistWs.Services.Tenant.ComercialAuthorizedPreflight>();
+builder.Services.AddScoped<checklistWs.Services.Comercial.ComercialPaymentCapabilityRegistry>();
 builder.Services.AddScoped<checklistWs.Services.Tenant.IProductosServiciosAuthorizationService, checklistWs.Services.Tenant.ProductosServiciosAuthorizationService>();
 builder.Services.AddScoped<checklistWs.Services.Tenant.IInventarioScopeLedgerService, checklistWs.Services.Tenant.InventarioScopeLedgerService>();
 builder.Services.AddScoped<checklistWs.Services.Tenant.IRecepcionScopeService, checklistWs.Services.Tenant.RecepcionScopeService>();

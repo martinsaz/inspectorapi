@@ -38,9 +38,15 @@ public sealed class CurvasHuecosCopetesSourceTests
         Assert.Contains("SUM(d.CantidadBasePendiente)", service);
         Assert.Contains("OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY", service);
         Assert.Contains("COUNT(1) OVER() AS TotalRegistros", service);
-        Assert.Contains("@IdSucursal IS NULL OR s.id = @IdSucursal", service);
+        Assert.Contains("s.id IN ({string.Join", service);
+        Assert.Contains("@IdCategoria IS NULL OR p.idCategoria=@IdCategoria", service);
+        Assert.Contains("@IdMarca IS NULL OR p.idMarca=@IdMarca", service);
         Assert.Contains("@Producto = ''", service);
         Assert.Contains("@Estado = 'TODOS' OR Estado = @Estado", service);
+        Assert.Contains("@Estado='AMBOS'", service);
+        Assert.Contains("@Consolidado = 1", service);
+        Assert.Contains("SUM(Objetivo)", service);
+        Assert.Contains("FROM BasePresentacion", service);
         Assert.DoesNotContain("foreach (CurvasAnalisisItemDto", service);
     }
 
@@ -52,10 +58,22 @@ public sealed class CurvasHuecosCopetesSourceTests
         string script = Read(MvcRoot, "wwwroot", "js", "Curvas", "HuecosCopetes.js");
         string css = Read(MvcRoot, "wwwroot", "css", "Curvas", "HuecosCopetes.css");
 
+        Assert.Contains("aria-live=\"polite\"", view);
+        Assert.Contains("aria-busy=\"false\"", view);
+        Assert.Contains("aria-pressed=\"true\"", view);
+        Assert.Contains("data-analisis-retry", script);
+        Assert.Contains("setLoading(true)", script);
+
         Assert.Contains("[HttpGet(\"/Activos/Curvas/HuecosCopetes\")]", controller);
         Assert.Contains("CurvasHuecosCopetesPermissionCode = \"05005003\"", controller);
         Assert.Contains("<h1>Huecos y Copetes</h1>", view);
         Assert.Contains("no crean órdenes de compra ni snapshots", view);
+        Assert.Contains("multiple", view);
+        Assert.Contains("Todas las marcas", view);
+        Assert.Contains("Todas las categorías", view);
+        Assert.Contains("Preparar OC", view);
+        Assert.Contains("Consolidado de sucursales", view);
+        Assert.Contains("consolidado:", script);
         Assert.Contains("CheckAppUI.createDynamicGrid", script);
         Assert.Contains("tamanoPagina", script);
         Assert.Contains("HUECO", script);

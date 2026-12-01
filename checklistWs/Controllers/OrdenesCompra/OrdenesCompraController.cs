@@ -70,7 +70,8 @@ namespace checklistWs.Controllers.OrdenesCompra
             Guid? idRazonSocial = null,
             Guid? idSucursal = null,
             DateTime? fechaDesde = null,
-            DateTime? fechaHasta = null)
+            DateTime? fechaHasta = null,
+            string tipoFecha = "ALTA")
         {
             if (!TryResolveRequestContext(idEmpresa, null, out RequestContext context, out IActionResult? error))
             {
@@ -108,7 +109,8 @@ SELECT
     oc.Estado,
     ISNULL(tr.CantidadOrdenada, 0) AS CantidadOrdenada,
     ISNULL(tr.CantidadRecibida, 0) AS CantidadRecibida,
-    ISNULL(tr.CantidadPendiente, 0) AS CantidadPendiente,
+    ISNULL(tr.CantidadPendiente, 0) AS CantidadPendienteHistorica,
+    CASE WHEN oc.Estado = 3 THEN 0 ELSE ISNULL(tr.CantidadPendiente, 0) END AS CantidadPendienteOperativa,
     oc.Total,
     oc.FechaCreacion
 FROM dbo.OrdenesCompra oc
@@ -165,8 +167,14 @@ WHERE oc.idEmpresa = @IdEmpresa
                     query.Append(" AND EXISTS (SELECT 1 FROM dbo.OrdenesCompraSucursales osf WHERE osf.idEmpresa=oc.idEmpresa AND osf.idOrdenCompra=oc.id AND osf.idSucursal=@IdSucursal AND osf.Activo=1 AND osf.FechaArchivado IS NULL)");
                     command.Parameters.AddWithValue("@IdSucursal", idSucursal.Value);
                 }
-                AppendFechaDesdeFilter(query, command, "oc.FechaOrden", "@FechaDesde", fechaDesde);
-                AppendFechaHastaFilter(query, command, "oc.FechaOrden", "@FechaHasta", fechaHasta);
+                string fechaColumn = NormalizeTipoFecha(tipoFecha) switch
+                {
+                    "LLEGADA" => "oc.FechaLlegada",
+                    "VENCIMIENTO" => "oc.FechaMaxima",
+                    _ => "oc.FechaCreacion"
+                };
+                AppendFechaDesdeFilter(query, command, fechaColumn, "@FechaDesde", fechaDesde);
+                AppendFechaHastaFilter(query, command, fechaColumn, "@FechaHasta", fechaHasta);
 
                 query.Append(" ORDER BY oc.FechaOrden DESC, oc.FechaCreacion DESC");
                 command.CommandText = query.ToString();
@@ -195,7 +203,9 @@ WHERE oc.idEmpresa = @IdEmpresa
                         EstadoNombre = GetEstadoNombre(estadoActual),
                         CantidadOrdenada = ReadDecimal(reader, "CantidadOrdenada"),
                         CantidadRecibida = ReadDecimal(reader, "CantidadRecibida"),
-                        CantidadPendiente = ReadDecimal(reader, "CantidadPendiente"),
+                        CantidadPendienteHistorica = ReadDecimal(reader, "CantidadPendienteHistorica"),
+                        CantidadPendienteOperativa = ReadDecimal(reader, "CantidadPendienteOperativa"),
+                        CantidadPendiente = ReadDecimal(reader, "CantidadPendienteOperativa"),
                         Total = ReadDecimal(reader, "Total"),
                         FechaCreacion = ReadDateTime(reader, "FechaCreacion"),
                         PuedeEditar = estadoActual == EstadoBorrador,
@@ -333,6 +343,8 @@ WHERE oc.idEmpresa = @IdEmpresa
                 detalle.Sucursales = await ObtenerSucursalesAsync(connection, context.IdEmpresa, idOrdenCompra);
                 detalle.Sucursal = string.Join(", ", detalle.Sucursales.Select(s => s.Nombre));
                 detalle.Partidas = await ObtenerPartidasAsync(connection, context.IdEmpresa, idOrdenCompra);
+                detalle.CantidadPendienteHistorica = detalle.Partidas.Sum(p => p.CantidadBasePendiente);
+                detalle.CantidadPendienteOperativa = detalle.Estado == EstadoCancelada ? 0 : detalle.CantidadPendienteHistorica;
                 return Ok(detalle);
             }
             catch (Exception ex)
@@ -1134,7 +1146,7 @@ WHERE idEmpresa = @IdEmpresa
         }
 
         [HttpGet("BuscarProductosServiciosOrdenCompra")]
-        public async Task<IActionResult> BuscarProductosServiciosOrdenCompra(Guid idEmpresa, string texto = "", byte? tipo = null, Guid? idProveedor = null, int limite = 25)
+        public async Task<IActionResult> BuscarProductosServiciosOrdenCompra(Guid idEmpresa, string texto = "", byte? tipo = null, Guid? idProveedor = null, Guid? idProductoServicio = null, int limite = 25)
         {
             if (!TryResolveRequestContext(idEmpresa, null, out RequestContext context, out IActionResult? error))
             {
@@ -1196,6 +1208,12 @@ WHERE ps.idEmpresa = @IdEmpresa
                 command.Connection = connection;
                 command.Parameters.AddWithValue("@IdEmpresa", context.IdEmpresa);
                 command.Parameters.AddWithValue("@Limite", limiteNormalizado);
+
+                if (idProductoServicio.HasValue && idProductoServicio.Value != Guid.Empty)
+                {
+                    query.Append(" AND ps.id = @IdProductoServicio");
+                    command.Parameters.AddWithValue("@IdProductoServicio", idProductoServicio.Value);
+                }
 
                 if (tokens.Count > 0)
                 {
@@ -1331,9 +1349,10 @@ WHERE ps.idEmpresa = @IdEmpresa
             Guid? idRazonSocial = null,
             Guid? idSucursal = null,
             DateTime? fechaDesde = null,
-            DateTime? fechaHasta = null)
+            DateTime? fechaHasta = null,
+            string tipoFecha = "ALTA")
         {
-            IActionResult listadoResult = await ObtenerOrdenesCompra(idEmpresa, busqueda, estado, idProveedor, idRazonSocial, idSucursal, fechaDesde, fechaHasta);
+            IActionResult listadoResult = await ObtenerOrdenesCompra(idEmpresa, busqueda, estado, idProveedor, idRazonSocial, idSucursal, fechaDesde, fechaHasta, tipoFecha);
             if (listadoResult is not OkObjectResult ok || ok.Value is not List<OrdenCompraListadoDto> items)
             {
                 return listadoResult;
@@ -1353,6 +1372,8 @@ WHERE ps.idEmpresa = @IdEmpresa
                     CantidadOrdenada = item.CantidadOrdenada,
                     CantidadRecibida = item.CantidadRecibida,
                     CantidadPendiente = item.CantidadPendiente,
+                    CantidadPendienteHistorica = item.CantidadPendienteHistorica,
+                    CantidadPendienteOperativa = item.CantidadPendienteOperativa,
                     Total = item.Total,
                     FechaCreacion = item.FechaCreacion
                 })
@@ -1765,7 +1786,7 @@ WHERE idEmpresa = @IdEmpresa
                         BuildColumn(6, 6, 26D),
                         BuildColumn(7, 7, 18D),
                         BuildColumn(8, 8, 16D),
-                        BuildColumn(9, 12, 18D)),
+                        BuildColumn(9, 13, 18D)),
                     sheetData);
 
                 Sheets sheets = spreadsheet.WorkbookPart!.Workbook.AppendChild(new Sheets());
@@ -1793,9 +1814,10 @@ WHERE idEmpresa = @IdEmpresa
                     BuildTextCell("G", rowIndex, "Estado", 1U),
                     BuildTextCell("H", rowIndex, "Ordenado", 1U),
                     BuildTextCell("I", rowIndex, "Recibido", 1U),
-                    BuildTextCell("J", rowIndex, "Pendiente", 1U),
-                    BuildTextCell("K", rowIndex, "Total", 1U),
-                    BuildTextCell("L", rowIndex, "Fecha de creación", 1U)));
+                    BuildTextCell("J", rowIndex, "Pendiente histórico", 1U),
+                    BuildTextCell("K", rowIndex, "Pendiente operativo", 1U),
+                    BuildTextCell("L", rowIndex, "Total", 1U),
+                    BuildTextCell("M", rowIndex, "Fecha de creación", 1U)));
                 rowIndex++;
 
                 foreach (OrdenCompraExportacionDto item in items)
@@ -1810,9 +1832,10 @@ WHERE idEmpresa = @IdEmpresa
                         BuildTextCell("G", rowIndex, item.Estado, 0U),
                         BuildNumberCell("H", rowIndex, item.CantidadOrdenada, 2U),
                         BuildNumberCell("I", rowIndex, item.CantidadRecibida, 2U),
-                        BuildNumberCell("J", rowIndex, item.CantidadPendiente, 2U),
-                        BuildNumberCell("K", rowIndex, item.Total, 2U),
-                        BuildTextCell("L", rowIndex, item.FechaCreacion.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), 0U)));
+                        BuildNumberCell("J", rowIndex, item.CantidadPendienteHistorica, 2U),
+                        BuildNumberCell("K", rowIndex, item.CantidadPendienteOperativa, 2U),
+                        BuildNumberCell("L", rowIndex, item.Total, 2U),
+                        BuildTextCell("M", rowIndex, item.FechaCreacion.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture), 0U)));
                     rowIndex++;
                 }
 
@@ -3403,6 +3426,14 @@ WHERE idEmpresa = @IdEmpresa", connection, transaction);
                 query.Append($" AND {columnName} >= {parameterName}");
                 command.Parameters.AddWithValue(parameterName, value.Value.Date);
             }
+        }
+
+        private static string NormalizeTipoFecha(string? value)
+        {
+            string normalized = (value ?? "ALTA").Trim().ToUpperInvariant();
+            return normalized is "ALTA" or "LLEGADA" or "VENCIMIENTO"
+                ? normalized
+                : throw new InvalidOperationException("TIPO_FECHA_REPORTE_INVALIDO");
         }
 
         private static void AppendFechaHastaFilter(StringBuilder query, SqlCommand command, string columnName, string parameterName, DateTime? value)
